@@ -1,0 +1,1693 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0e141b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Dark Studio" />
+  <title>Dark Studio</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <meta name="description" content="Бесплатный редактор коллажей в браузере: макеты, коррекция, текст, водяной знак. Фото не покидают устройство." />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <style>
+    :root {
+      --bg: #0e141b;
+      --panel: #171a21;
+      --panel-2: #1f242e;
+      --line: rgba(255, 255, 255, 0.1);
+      --text: #eef2f6;
+      --muted: #8b95a5;
+      --accent: #38bdf8;
+      --accent-2: #a855f7;
+      --danger: #ef4444;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      width: 100%;
+    }
+
+    /* Top Bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: calc(10px + var(--safe-top)) 12px 10px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--line);
+      gap: 8px;
+      z-index: 20;
+    }
+
+    .topbar-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 7px 11px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      min-height: 34px;
+    }
+
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.35; pointer-events: none; }
+    .btn-primary { background: var(--accent); color: #061018; border-color: transparent; }
+    .btn-icon { width: 34px; padding: 0; font-size: 15px; }
+
+    /* Stage */
+    .stage {
+      flex: 1;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #182230 0%, var(--bg) 72%);
+    }
+
+    .canvas-wrap {
+      position: relative;
+      max-width: 100%;
+      max-height: 100%;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+      border-radius: 4px;
+      overflow: hidden;
+      background: #12161d;
+    }
+
+    canvas#mainCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    .overlay-slots {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .slot-hit {
+      position: absolute;
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    .slot-hit.dragging { outline: 3px dashed #38bdf8; opacity: .72; z-index: 20; }
+    .slot-hit.drag-over { outline: 3px solid #38bdf8; background: rgba(56,189,248,.18); }
+    .slot-hit.selected {
+      box-shadow: inset 0 0 0 2px rgba(56, 189, 248, 0.72);
+    }
+
+    .slot-plus {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 44px;
+      height: 44px;
+      border-radius: 999px;
+      background: rgba(14, 20, 27, 0.78);
+      border: 1.5px solid rgba(255, 255, 255, 0.45);
+      color: #fff;
+      font-size: 24px;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .slot-zoom {
+      position: absolute;
+      right: 6px;
+      bottom: 6px;
+      padding: 3px 7px;
+      border-radius: 999px;
+      background: rgba(14, 20, 27, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    input { user-select: text; -webkit-user-select: text; }
+
+    .text-hit {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      pointer-events: auto;
+      touch-action: none;
+      cursor: move;
+      border: 1px dashed rgba(255, 255, 255, 0.45);
+      border-radius: 8px;
+    }
+
+    .slot-rot { right: auto; left: 6px; }
+
+    .layers-fab {
+      position: absolute;
+      right: 14px;
+      bottom: 14px;
+      z-index: 15;
+      background: rgba(23, 26, 33, 0.92);
+      border: 1px solid var(--line);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 8px 13px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+    }
+
+    /* Bottom 2-tier Nav */
+    .bottom-nav {
+      background: var(--panel);
+      border-top: 1px solid var(--line);
+      padding-bottom: var(--safe-bottom);
+      z-index: 20;
+    }
+
+    .sub-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 10px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      border-bottom: 1px solid var(--line);
+      min-height: 50px;
+    }
+    .sub-bar::-webkit-scrollbar { display: none; }
+
+    .chip {
+      flex: 0 0 auto;
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .chip.active { background: var(--accent); color: #061018; border-color: transparent; }
+    .layout-chip { min-width: 76px; min-height: 76px; border-radius: 12px; padding: 7px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; }
+    .layout-thumb { width:48px; height:42px; position:relative; overflow:hidden; border:1px solid currentColor; border-radius:4px; opacity:.95; }
+    .layout-thumb span { position:absolute; display:block; border:1px solid currentColor; background:rgba(56,189,248,.22); border-radius:1px; }
+    .layout-chip.active .layout-thumb span { background:rgba(6,16,24,.16); }
+    .layout-name { font-size:10px; line-height:1.1; white-space:nowrap; }
+
+    .range-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+      flex: 0 0 auto;
+    }
+    .range-wrap input[type="range"] { width: 92px; accent-color: var(--accent); }
+
+    .tabs-bar {
+      display: flex;
+      align-items: stretch;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .tabs-bar::-webkit-scrollbar { display: none; }
+
+    .tab-btn {
+      flex: 1 0 68px;
+      background: none;
+      border: none;
+      color: var(--muted);
+      padding: 9px 6px;
+      font-size: 11px;
+      font-weight: 600;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      cursor: pointer;
+    }
+    .tab-btn.active { color: var(--accent); background: rgba(56, 189, 248, 0.08); }
+    .tab-ico { font-size: 16px; line-height: 1; }
+
+    /* Modals & Sheets */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      width: 100%;
+      max-width: 480px;
+      max-height: 85dvh;
+      overflow-y: auto;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 16px;
+    }
+
+    .modal h3 { margin: 0 0 10px; font-size: 16px; }
+    .modal p { margin: 6px 0; font-size: 13px; color: var(--muted); line-height: 1.45; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0;
+      font-size: 12px;
+    }
+    th, td {
+      border: 1px solid var(--line);
+      padding: 6px 8px;
+      text-align: left;
+    }
+    th { background: var(--panel-2); color: var(--text); }
+
+    .export-img {
+      width: 100%;
+      border-radius: 10px;
+      display: block;
+      margin: 10px 0;
+      border: 1px solid var(--line);
+    }
+
+    .layer-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--panel-2);
+      margin-bottom: 6px;
+      font-size: 13px;
+    }
+    .layer-row input[type="text"] { flex: 1; min-width: 0; font-size: 16px; }
+    .layer-row input[type="range"] { width: 80px; accent-color: var(--accent); }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(116px + var(--safe-bottom));
+      transform: translateX(-50%) translateY(12px);
+      background: rgba(14, 20, 27, 0.94);
+      border: 1px solid var(--line);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 60;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    input[type="text"].input-text {
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+      color: var(--text);
+      border-radius: 9px;
+      padding: 6px 10px;
+      font-size: 13px;
+      min-width: 140px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="topbar-group">
+        <button class="btn" id="resetBtn" title="Сброс">Сброс</button>
+        <button class="btn btn-icon" id="undoBtn" title="Отменить" disabled>↶</button>
+        <button class="btn btn-icon" id="redoBtn" title="Повторить" disabled>↷</button>
+      </div>
+      <div class="topbar-group">
+        <button class="btn btn-icon" id="shuffleBtn" title="Перемешать">⇄</button>
+        <button class="btn btn-icon" id="helpBtn" title="Шпаргалка">?</button>
+        <button class="btn btn-primary" id="doneBtn">Готово</button>
+      </div>
+    </header>
+
+    <main class="stage" id="stage">
+      <div class="canvas-wrap" id="canvasWrap">
+        <canvas id="mainCanvas"></canvas>
+        <div class="overlay-slots" id="overlaySlots"></div>
+      </div>
+      <button class="layers-fab" id="layersBtn">Слои</button>
+    </main>
+
+    <nav class="bottom-nav">
+      <div class="sub-bar" id="subBar"></div>
+      <div class="tabs-bar" id="tabsBar"></div>
+    </nav>
+  </div>
+
+  <input type="file" id="fileInput" accept="image/*" multiple hidden />
+
+  <!-- Help Modal -->
+  <div class="modal-backdrop" id="helpModal">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h3>Шпаргалка Dark Studio</h3>
+        <button class="btn" data-close="helpModal">Закрыть</button>
+      </div>
+      <p><strong>Быстрый старт:</strong> тапни <strong>+</strong> в ячейке → выбери фото → двигай кадр пальцем и переключай <strong>1x → 1.25x → 1.5x → 2x</strong>.</p>
+      <p><strong>Текст:</strong> перетаскивай подпись пальцем; текст и размер меняются в <strong>Слоях</strong>.</p>
+      <p><strong>Жесты:</strong> двумя пальцами зум до 4x, <strong>⟳</strong> поворачивает на 90°.</p>
+      <p><strong>Коррекция</strong> действует на выбранную ячейку. <strong>Знак</strong> ставит водяной знак. Черновик сохраняется сам.</p>
+      <p><strong>Перемешать:</strong> кнопка <strong>⇄</strong> меняет местами фото с сохранением клампа.</p>
+      <table>
+        <thead><tr><th>Формат</th><th>Пропорции</th><th>Назначение</th></tr></thead>
+        <tbody>
+          <tr><td>Square</td><td>1:1</td><td>Квадрат для ленты</td></tr>
+          <tr><td>Portrait / Post</td><td>4:5 / 3:4</td><td>Коллажи 2×2 и посты</td></tr>
+          <tr><td>3:2</td><td>3:2</td><td>Горизонтальные кадры</td></tr>
+          <tr><td>Story</td><td>9:16</td><td>Сторис, Reels, Shorts</td></tr>
+          <tr><td>16:9</td><td>16:9</td><td>Обложки и баннеры</td></tr>
+        </tbody>
+      </table>
+      <p><strong>Монтаж и геймдизайн-текстуры:</strong> в разделе <strong>Текстуры</strong> есть карты для сцен и уровней — <em>UV-сетка</em>, <em>Пыль / Noise</em>, <em>CRT / Монтаж</em>, <em>Halftone</em>, <em>Скол / Edge</em> — с регулировкой силы, тайлинга и режима смешивания.</p>
+      <p><strong>iPhone:</strong> в окне «Готово» зажми картинку → «Сохранить в Фото» или используй «Поделиться».</p>
+    </div>
+  </div>
+
+  <!-- Layers Modal -->
+  <div class="modal-backdrop" id="layersModal">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h3>Слои текста</h3>
+        <button class="btn" data-close="layersModal">Закрыть</button>
+      </div>
+      <div id="layersList" style="margin-top:10px;"></div>
+    </div>
+  </div>
+
+  <!-- Export Modal -->
+  <div class="modal-backdrop" id="exportModal">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h3>Экспорт</h3>
+        <button class="btn" data-close="exportModal">Закрыть</button>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:8px;">
+        <button class="chip active" data-res="1600">1600px</button>
+        <button class="chip" data-res="3200">3200px</button>
+        <button class="btn btn-primary" id="shareBtn" style="margin-left:auto;">Поделиться</button>
+      </div>
+      <img id="exportPreview" class="export-img" alt="Предпросмотр экспорта" />
+      <p>На iPhone: зажми изображение выше и выбери «Сохранить в Фото».</p>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // Common social-media, print and free canvas proportions.
+    const RATIOS = {
+      '1:1': [1, 1], '4:5': [4, 5], '3:4': [3, 4], '2:3': [2, 3],
+      '5:4': [5, 4], '4:3': [4, 3], '3:2': [3, 2], '2:1': [2, 1],
+      '9:16': [9, 16], '16:9': [16, 9], '1.91:1': [1.91, 1], '21:9': [21, 9],
+      '5:7': [5, 7], '7:5': [7, 5], '2.35:1': [2.35, 1]
+    };
+
+    // Layout ids are intentionally data-driven: adding a template only requires
+    // defining its rectangles in computeRects() and its slot count here.
+    const LAYOUTS = ['2x2', '2cols', '2rows', '1+2', '2+1', '1+3', '1+4', '1+5', '2+4', '3rows', '3cols', '4rows', '4cols', '2x3', '3x2', '3x3', '3x4', '4x3', '1photo'];
+    const ZOOMS = [1, 1.25, 1.5, 2];
+    const COLORS = ['#0e141b', '#000000', '#171a21', '#f4f4f5', '#1e293b', '#312e81'];
+    const FONTS = ['sans-serif', 'Georgia, serif', 'monospace', 'Impact, sans-serif'];
+    const TEX_TYPES = [
+      { id: 'none', label: 'Без текстуры' },
+      { id: 'uvgrid', label: 'UV-сетка' },
+      { id: 'dust', label: 'Пыль / Noise' },
+      { id: 'scanlines', label: 'CRT / Монтаж' },
+      { id: 'halftone', label: 'Halftone' },
+      { id: 'wear', label: 'Скол / Edge' }
+    ];
+    const BLEND_MODES = ['overlay', 'multiply', 'screen', 'source-over'];
+    const TABS = [
+      { id: 'plus', ico: '+', label: 'Фото' },
+      { id: 'ratio', ico: '◫', label: 'Пропорции' },
+      { id: 'layout', ico: '⊞', label: 'Макет' },
+      { id: 'color', ico: '◐', label: 'Цвет' },
+      { id: 'border', ico: '▢', label: 'Граница' },
+      { id: 'text', ico: 'T', label: 'Текст' },
+      { id: 'tex', ico: '▦', label: 'Текстуры' },
+      { id: 'fx', ico: '✦', label: 'Эффекты' },
+      { id: 'adj', ico: '☀', label: 'Коррекция' },
+      { id: 'wm', ico: '@', label: 'Знак' }
+    ];
+
+    TABS.splice(1, 0, ...TABS.splice(-2));
+    const ADJ_DEFAULT = { bright: 100, contrast: 100, sat: 100, warm: 0 };
+    const PHOTO_DEFAULT = { zoom: 1, dx: 0, dy: 0, rot: 0, ...ADJ_DEFAULT };
+    const MAX_ZOOM = 4;
+    const MAX_SIDE = 2400;
+    const imageStore = new Map();
+    const blobStore = new Map();
+    const adjCache = new Map();
+    const texPatternCache = new Map();
+    let grainCanvasCache = null;
+    let selectedSlotIndex = 0;
+    let targetSlotIndex = 0;
+    let activeTab = 'layout';
+    let exportRes = 1600;
+    let currentExportBlob = null;
+    let currentExportUrl = null;
+
+    const createInitialState = () => ({
+      ratio: '4:5',
+      layout: '2x2',
+      gap: 0,
+      radius: 0,
+      bg: '#0e141b',
+      vignette: 0,
+      grain: 0,
+      texType: 'none',
+      texStrength: 0.45,
+      texTile: 64,
+      texBlend: 'overlay',
+      wmOn: false,
+      wmText: '',
+      wmPos: 'br',
+      wmOpacity: 0.7,
+      slots: [0, 1, 2, 3].map((id) => ({ id, imgKey: null, ...PHOTO_DEFAULT })),
+      texts: []
+    });
+
+    let state = createInitialState();
+    const history = { past: [], future: [] };
+
+    const canvas = document.getElementById('mainCanvas');
+    const canvasWrap = document.getElementById('canvasWrap');
+    const overlaySlots = document.getElementById('overlaySlots');
+    const subBar = document.getElementById('subBar');
+    const tabsBar = document.getElementById('tabsBar');
+    const fileInput = document.getElementById('fileInput');
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove('show'), 1800);
+    }
+
+    function snapshotState() {
+      return JSON.stringify(state);
+    }
+
+    function pushHistory(snapshot = snapshotState()) {
+      history.past.push(snapshot);
+      if (history.past.length > 25) history.past.shift();
+      history.future = [];
+      syncHistoryButtons();
+    }
+
+    // в историю кладём состояние ДО изменения ползунка
+    function bindSlider(input, apply) {
+      let before = null;
+      input.addEventListener('input', (e) => {
+        if (before === null) before = snapshotState();
+        apply(e.target.value);
+        render();
+      });
+      input.addEventListener('change', () => {
+        if (before !== null) pushHistory(before);
+        before = null;
+      });
+    }
+
+    function applySnapshot(raw) {
+      const parsed = JSON.parse(raw);
+      state = { ...createInitialState(), ...parsed };
+      ensureSlotCount();
+      clampAllSlots();
+      render();
+      renderSubBar();
+      syncHistoryButtons();
+    }
+
+    function syncHistoryButtons() {
+      document.getElementById('undoBtn').disabled = history.past.length === 0;
+      document.getElementById('redoBtn').disabled = history.future.length === 0;
+    }
+
+    function getSlotCountForLayout(layout) {
+      return ({ '2x2': 4, '1+2': 3, '2+1': 3, '2cols': 2, '2rows': 2,
+        '3rows': 3, '3cols': 3, '4rows': 4, '4cols': 4,
+        '2x3': 6, '3x2': 6, '3x3': 9, '3x4': 12, '4x3': 12,
+        '1+3': 4, '1+4': 5, '1+5': 6, '2+4': 6, '1photo': 1 })[layout] || 4;
+    }
+
+    function ensureSlotCount() {
+      const needed = getSlotCountForLayout(state.layout);
+      while (state.slots.length < needed) {
+        state.slots.push({ id: state.slots.length, imgKey: null, ...PHOTO_DEFAULT });
+      }
+      if (state.slots.length > needed) {
+        state.slots = state.slots.slice(0, needed);
+      }
+      if (selectedSlotIndex >= state.slots.length) {
+        selectedSlotIndex = 0;
+      }
+    }
+
+    function findNextEmptySlot(preferredIndex) {
+      if (preferredIndex >= 0 && preferredIndex < state.slots.length && !state.slots[preferredIndex].imgKey) {
+        return preferredIndex;
+      }
+      const emptyIdx = state.slots.findIndex((s) => !s.imgKey);
+      if (emptyIdx !== -1) return emptyIdx;
+      return Math.max(0, Math.min(preferredIndex, state.slots.length - 1));
+    }
+
+    function computeRects(w, h, layout, gap) {
+      const g = gap;
+      const grid = (cols, rows) => {
+        const cw = (w - g * (cols - 1)) / cols;
+        const ch = (h - g * (rows - 1)) / rows;
+        return Array.from({ length: cols * rows }, (_, i) => {
+          const col = i % cols, row = Math.floor(i / cols);
+          return [col * (cw + g), row * (ch + g), cw, ch];
+        });
+      };
+      if (layout === '1photo') return [[0, 0, w, h]];
+      if (layout === '2cols') return grid(2, 1);
+      if (layout === '2rows') return grid(1, 2);
+      if (layout === '3rows') return grid(1, 3);
+      if (layout === '3cols') return grid(3, 1);
+      if (layout === '4rows') return grid(1, 4);
+      if (layout === '4cols') return grid(4, 1);
+      if (layout === '2x3') return grid(2, 3);
+      if (layout === '3x2') return grid(3, 2);
+      if (layout === '3x3') return grid(3, 3);
+      if (layout === '3x4') return grid(3, 4);
+      if (layout === '4x3') return grid(4, 3);
+      if (layout === '1+2' || layout === '2+1') {
+        const mainH = (h - g) * 0.55, smallH = h - g - mainH, cw = (w - g) / 2;
+        if (layout === '1+2') return [[0,0,w,mainH],[0,mainH+g,cw,smallH],[cw+g,mainH+g,cw,smallH]];
+        return [[0,0,cw,smallH],[cw+g,0,cw,smallH],[0,smallH+g,w,mainH]];
+      }
+      if (layout === '1+3') {
+        const mainW = (w - g) * 0.58, sideW = w - g - mainW, rh = (h - 2*g) / 3;
+        return [[0,0,mainW,h],[mainW+g,0,sideW,rh],[mainW+g,rh+g,sideW,rh],[mainW+g,2*(rh+g),sideW,rh]];
+      }
+      if (layout === '1+4' || layout === '1+5') {
+        const count = layout === '1+4' ? 4 : 5;
+        const mainW = (w - g) * 0.58, sideW = w - g - mainW, rh = (h - (count-1)*g) / count;
+        return [[0,0,mainW,h], ...Array.from({length:count},(_,i)=>[mainW+g,i*(rh+g),sideW,rh])];
+      }
+      if (layout === '2+4') {
+        const topH = (h-g)*0.46, bottomH = h-g-topH;
+        const topW = (w-g)/2, bottomW = (w-3*g)/4;
+        return [[0,0,topW,topH],[topW+g,0,topW,topH], ...Array.from({length:4},(_,i)=>[i*(bottomW+g),topH+g,bottomW,bottomH])];
+      }
+      return grid(2, 2);
+    }
+
+    // размеры фото с учётом поворота
+    function photoSize(slot, img) {
+      return slot.rot % 2 ? [img.height, img.width] : [img.width, img.height];
+    }
+
+    function clampSlot(slot, rect) {
+      const img = slot.imgKey ? imageStore.get(slot.imgKey) : null;
+      if (!img) return;
+      const [, , w, h] = rect;
+      const [iw, ih] = photoSize(slot, img);
+      const baseScale = Math.max(w / iw, h / ih);
+      const maxDx = Math.max(0, (iw * baseScale * slot.zoom - w) / 2);
+      const maxDy = Math.max(0, (ih * baseScale * slot.zoom - h) / 2);
+      slot.dx = Math.max(-maxDx, Math.min(maxDx, slot.dx));
+      slot.dy = Math.max(-maxDy, Math.min(maxDy, slot.dy));
+    }
+
+    // Коррекция по пикселям: ctx.filter не работает в iOS Safari
+    function adjustedImage(slot, img) {
+      const { bright, contrast, sat, warm } = slot;
+      if (bright === 100 && contrast === 100 && sat === 100 && warm === 0) return img;
+      const key = [slot.imgKey, bright, contrast, sat, warm].join('|');
+      const cached = adjCache.get(slot.id);
+      if (cached && cached.key === key) return cached.canvas;
+      const out = document.createElement('canvas');
+      out.width = img.width;
+      out.height = img.height;
+      const o = out.getContext('2d', { willReadFrequently: true });
+      o.drawImage(img, 0, 0);
+      const data = o.getImageData(0, 0, out.width, out.height);
+      const d = data.data;
+      const lut = new Uint8ClampedArray(256);
+      for (let i = 0; i < 256; i++) lut[i] = (i * bright / 100 - 128) * contrast / 100 + 128;
+      const k = sat / 100;
+      for (let i = 0; i < d.length; i += 4) {
+        const r = lut[d[i]], g = lut[d[i + 1]], b = lut[d[i + 2]];
+        const l = 0.299 * r + 0.587 * g + 0.114 * b;
+        d[i] = l + (r - l) * k + warm;
+        d[i + 1] = l + (g - l) * k;
+        d[i + 2] = l + (b - l) * k - warm;
+      }
+      o.putImageData(data, 0, 0);
+      adjCache.set(slot.id, { key, canvas: out });
+      return out;
+    }
+
+    function autoAdjust(img) {
+      const c = document.createElement('canvas');
+      c.width = c.height = 100;
+      const x = c.getContext('2d', { willReadFrequently: true });
+      x.drawImage(img, 0, 0, 100, 100);
+      const d = x.getImageData(0, 0, 100, 100).data;
+      const lum = [];
+      let sr = 0, sb = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        lum.push(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+        sr += d[i];
+        sb += d[i + 2];
+      }
+      lum.sort((a, b) => a - b);
+      const lo = lum[Math.floor(lum.length * 0.02)];
+      const hi = lum[Math.floor(lum.length * 0.98)];
+      const lim = (v, a, b) => Math.round(Math.max(a, Math.min(b, v)));
+      const bright = lim(12800 / Math.max(1, (lo + hi) / 2), 90, 130);
+      const contrast = lim(22000 / Math.max(1, (hi - lo) * bright / 100), 100, 130);
+      const warm = lim((sb - sr) / lum.length / 4, -12, 12);
+      return { bright, contrast, sat: 105, warm };
+    }
+
+    function getBaseDimensions(longSide = 1200) {
+      const [rw, rh] = RATIOS[state.ratio] || [4, 5];
+      if (rw >= rh) return [longSide, Math.round((longSide * rh) / rw)];
+      return [Math.round((longSide * rw) / rh), longSide];
+    }
+
+    function clampAllSlots() {
+      const [bw, bh] = getBaseDimensions(1200);
+      const rects = computeRects(bw, bh, state.layout, state.gap * (bw / 1200));
+      state.slots.forEach((slot, idx) => {
+        if (rects[idx]) clampSlot(slot, rects[idx]);
+      });
+    }
+
+    function roundRectPath(c, x, y, w, h, r) {
+      const radius = Math.min(r, w / 2, h / 2);
+      c.beginPath();
+      c.moveTo(x + radius, y);
+      c.arcTo(x + w, y, x + w, y + h, radius);
+      c.arcTo(x + w, y + h, x, y + h, radius);
+      c.arcTo(x, y + h, x, y, radius);
+      c.arcTo(x, y, x + w, y, radius);
+      c.closePath();
+    }
+
+    function getGrainCanvas() {
+      if (grainCanvasCache) return grainCanvasCache;
+      const gc = document.createElement('canvas');
+      gc.width = 256;
+      gc.height = 256;
+      const gctx = gc.getContext('2d');
+      let seed = 424242;
+      const rand = () => {
+        seed = (seed * 16807) % 2147483647;
+        return (seed - 1) / 2147483646;
+      };
+      for (let i = 0; i < 2400; i++) {
+        const x = rand() * 256;
+        const y = rand() * 256;
+        const v = rand() > 0.5 ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.22)';
+        gctx.fillStyle = v;
+        gctx.fillRect(x, y, 2, 2);
+      }
+      grainCanvasCache = gc;
+      return gc;
+    }
+
+    function getTextureTileCanvas(type, tileSize) {
+      const key = `${type}_${tileSize}`;
+      if (texPatternCache.has(key)) return texPatternCache.get(key);
+
+      const tc = document.createElement('canvas');
+      tc.width = tileSize;
+      tc.height = tileSize;
+      const tctx = tc.getContext('2d');
+
+      if (type === 'uvgrid') {
+        tctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+        tctx.lineWidth = 1;
+        tctx.strokeRect(0.5, 0.5, tileSize - 1, tileSize - 1);
+        tctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+        const step = tileSize / 4;
+        for (let i = 1; i < 4; i++) {
+          tctx.beginPath();
+          tctx.moveTo(i * step, 0);
+          tctx.lineTo(i * step, tileSize);
+          tctx.stroke();
+          tctx.beginPath();
+          tctx.moveTo(0, i * step);
+          tctx.lineTo(tileSize, i * step);
+          tctx.stroke();
+        }
+        tctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+        tctx.font = `600 ${Math.max(9, Math.floor(tileSize * 0.16))}px monospace`;
+        tctx.fillText('UV', 5, Math.floor(tileSize * 0.24));
+      } else if (type === 'dust') {
+        let seed = 1337;
+        const rand = () => {
+          seed = (seed * 16807) % 2147483647;
+          return (seed - 1) / 2147483646;
+        };
+        const count = Math.floor((tileSize * tileSize) / 26);
+        for (let i = 0; i < count; i++) {
+          const x = rand() * tileSize;
+          const y = rand() * tileSize;
+          const r = rand() > 0.78 ? 2 : 1;
+          tctx.fillStyle = rand() > 0.45 ? 'rgba(255,255,255,0.28)' : 'rgba(0,0,0,0.35)';
+          tctx.fillRect(x, y, r, r);
+        }
+      } else if (type === 'scanlines') {
+        tctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+        const step = Math.max(4, Math.floor(tileSize / 8));
+        for (let y = 0; y < tileSize; y += step) {
+          tctx.fillRect(0, y, tileSize, Math.max(1, Math.floor(step * 0.42)));
+        }
+      } else if (type === 'halftone') {
+        const step = Math.max(8, Math.floor(tileSize / 6));
+        tctx.fillStyle = 'rgba(255, 255, 255, 0.26)';
+        for (let y = step / 2; y < tileSize; y += step) {
+          for (let x = step / 2; x < tileSize; x += step) {
+            tctx.beginPath();
+            tctx.arc(x, y, step * 0.24, 0, Math.PI * 2);
+            tctx.fill();
+          }
+        }
+      } else if (type === 'wear') {
+        tctx.strokeStyle = 'rgba(238, 242, 246, 0.34)';
+        tctx.lineWidth = 1.4;
+        for (let i = 0; i < 6; i++) {
+          const sx = ((i * 29) % tileSize);
+          const sy = ((i * 47) % tileSize);
+          tctx.beginPath();
+          tctx.moveTo(sx, sy);
+          tctx.lineTo((sx + tileSize * 0.32) % tileSize, (sy + tileSize * 0.14) % tileSize);
+          tctx.stroke();
+        }
+      }
+
+      texPatternCache.set(key, tc);
+      return tc;
+    }
+
+    function drawScene(targetCanvas, longSide) {
+      const [bw, bh] = getBaseDimensions(longSide);
+      targetCanvas.width = bw;
+      targetCanvas.height = bh;
+      const c = targetCanvas.getContext('2d');
+      const scaleFactor = bw / 1200;
+      const unit = longSide / 1200; // превью = 1, экспорт масштабируется вместе с ним
+      const gap = state.gap * scaleFactor;
+      const radius = state.radius * scaleFactor;
+
+      c.fillStyle = state.bg;
+      c.fillRect(0, 0, bw, bh);
+
+      const rects = computeRects(bw, bh, state.layout, gap);
+      state.slots.forEach((slot, idx) => {
+        const rect = rects[idx];
+        if (!rect) return;
+        const [x, y, w, h] = rect;
+        c.save();
+        roundRectPath(c, x, y, w, h, radius);
+        c.clip();
+        c.fillStyle = '#151a22';
+        c.fillRect(x, y, w, h);
+
+        const img = slot.imgKey ? imageStore.get(slot.imgKey) : null;
+        if (img) {
+          const [iw, ih] = photoSize(slot, img);
+          const baseScale = Math.max(w / iw, h / ih) * slot.zoom;
+          const maxDx = Math.max(0, (iw * baseScale - w) / 2);
+          const maxDy = Math.max(0, (ih * baseScale - h) / 2);
+          const dx = Math.max(-maxDx, Math.min(maxDx, slot.dx * unit));
+          const dy = Math.max(-maxDy, Math.min(maxDy, slot.dy * unit));
+          const sw = img.width * baseScale;
+          const sh = img.height * baseScale;
+          c.translate(x + w / 2 + dx, y + h / 2 + dy);
+          c.rotate(slot.rot * Math.PI / 2);
+          c.drawImage(adjustedImage(slot, img), -sw / 2, -sh / 2, sw, sh);
+        }
+        c.restore();
+      });
+
+      if (state.texType !== 'none' && state.texStrength > 0) {
+        const tileCanvas = getTextureTileCanvas(state.texType, state.texTile);
+        const pattern = c.createPattern(tileCanvas, 'repeat');
+        if (pattern) {
+          pattern.setTransform(new DOMMatrix().scale(unit));
+          c.save();
+          c.globalCompositeOperation = state.texBlend;
+          c.globalAlpha = Math.max(0, Math.min(1, state.texStrength));
+          c.fillStyle = pattern;
+          c.fillRect(0, 0, bw, bh);
+          if (state.texType === 'wear') {
+            const inset = Math.max(6, 18 * scaleFactor);
+            c.strokeStyle = 'rgba(238, 242, 246, 0.45)';
+            c.lineWidth = Math.max(2, 6 * scaleFactor);
+            c.strokeRect(inset, inset, bw - inset * 2, bh - inset * 2);
+          }
+          c.restore();
+        }
+      }
+
+      if (state.vignette > 0) {
+        const grad = c.createRadialGradient(bw / 2, bh / 2, bw * 0.22, bw / 2, bh / 2, Math.max(bw, bh) * 0.72);
+        grad.addColorStop(0, 'rgba(0,0,0,0)');
+        grad.addColorStop(1, `rgba(0,0,0,${state.vignette * 0.75})`);
+        c.fillStyle = grad;
+        c.fillRect(0, 0, bw, bh);
+      }
+
+      if (state.grain > 0) {
+        const grainPattern = c.createPattern(getGrainCanvas(), 'repeat');
+        if (grainPattern) {
+          grainPattern.setTransform(new DOMMatrix().scale(unit));
+          c.save();
+          c.globalAlpha = Math.min(1, state.grain * 0.55);
+          c.fillStyle = grainPattern;
+          c.fillRect(0, 0, bw, bh);
+          c.restore();
+        }
+      }
+
+      state.texts.forEach((t) => {
+        const tx = t.x * bw;
+        const ty = t.y * bh;
+        const fontSize = t.size * scaleFactor;
+        c.save();
+        c.font = `700 ${fontSize}px ${t.font}`;
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        if (t.pill) {
+          const metrics = c.measureText(t.text);
+          const pw = metrics.width + fontSize * 0.8;
+          const ph = fontSize * 1.45;
+          c.fillStyle = 'rgba(14,20,27,0.78)';
+          roundRectPath(c, tx - pw / 2, ty - ph / 2, pw, ph, ph / 2);
+          c.fill();
+        }
+        if (t.stroke > 0) {
+          c.lineWidth = t.stroke * scaleFactor;
+          c.strokeStyle = '#0e141b';
+          c.strokeText(t.text, tx, ty);
+        }
+        c.fillStyle = t.color;
+        c.fillText(t.text, tx, ty);
+        c.restore();
+      });
+
+      if (state.wmOn && state.wmText) {
+        const size = 30 * scaleFactor;
+        const pad = 24 * scaleFactor;
+        const [vy, hx] = state.wmPos;
+        c.save();
+        c.globalAlpha = state.wmOpacity;
+        c.font = `700 ${size}px sans-serif`;
+        c.textAlign = state.wmPos === 'mm' ? 'center' : hx === 'l' ? 'left' : 'right';
+        c.textBaseline = 'middle';
+        const wx = state.wmPos === 'mm' ? bw / 2 : hx === 'l' ? pad : bw - pad;
+        const wy = state.wmPos === 'mm' ? bh / 2 : vy === 't' ? pad + size / 2 : bh - pad - size / 2;
+        c.shadowColor = 'rgba(0,0,0,0.75)';
+        c.shadowBlur = 8 * scaleFactor;
+        c.fillStyle = '#fff';
+        c.fillText(state.wmText, wx, wy);
+        c.restore();
+      }
+
+      return rects;
+    }
+
+    function fitStage() {
+      const stage = document.getElementById('stage');
+      const [bw, bh] = getBaseDimensions(1200);
+      const maxW = stage.clientWidth - 24;
+      const maxH = stage.clientHeight - 24;
+      const ratio = Math.min(maxW / bw, maxH / bh);
+      const dispW = Math.max(120, Math.floor(bw * ratio));
+      const dispH = Math.max(120, Math.floor(bh * ratio));
+      canvasWrap.style.width = dispW + 'px';
+      canvasWrap.style.height = dispH + 'px';
+      return [dispW, dispH, bw, bh];
+    }
+
+    let slotDrag = null;
+    function render() {
+      const [dispW, dispH, bw, bh] = fitStage();
+      const rects = drawScene(canvas, 1200);
+      overlaySlots.innerHTML = '';
+
+      state.slots.forEach((slot, idx) => {
+        const rect = rects[idx];
+        if (!rect) return;
+        const [x, y, w, h] = rect;
+        const hit = document.createElement('div');
+        hit.className = 'slot-hit' + (idx === selectedSlotIndex ? ' selected' : '');
+        hit.style.left = (x / bw) * dispW + 'px';
+        hit.style.top = (y / bh) * dispH + 'px';
+        hit.style.width = (w / bw) * dispW + 'px';
+        hit.style.height = (h / bh) * dispH + 'px';
+
+        hit.addEventListener('pointerdown', () => {
+          if (selectedSlotIndex === idx) return;
+          selectedSlotIndex = idx;
+          overlaySlots.querySelectorAll('.slot-hit').forEach((el, i) => {
+            el.classList.toggle('selected', i === selectedSlotIndex);
+          });
+          if (activeTab === 'adj') renderSubBar();
+        }, { passive: true });
+
+        if (!slot.imgKey) {
+          const plus = document.createElement('button');
+          plus.className = 'slot-plus';
+          plus.textContent = '+';
+          plus.addEventListener('click', (e) => {
+            e.stopPropagation();
+            selectedSlotIndex = idx;
+            targetSlotIndex = idx;
+            fileInput.click();
+          });
+          hit.appendChild(plus);
+        } else {
+          const makeBtn = (cls, label, onClick) => {
+            const b = document.createElement('button');
+            b.className = cls;
+            b.textContent = label;
+            b.addEventListener('pointerdown', (e) => e.stopPropagation());
+            b.addEventListener('click', (e) => {
+              e.stopPropagation();
+              pushHistory();
+              onClick();
+              clampSlot(slot, rect);
+              render();
+            });
+            hit.appendChild(b);
+            return b;
+          };
+          const zoomLabel = () => Math.round(slot.zoom * 100) / 100 + 'x';
+          const zoomBtn = makeBtn('slot-zoom', zoomLabel(), () => {
+            slot.zoom = ZOOMS.find((z) => z > slot.zoom + 0.01) || 1;
+            if (slot.zoom === 1) { slot.dx = 0; slot.dy = 0; }
+          });
+          makeBtn('slot-zoom slot-rot', '⟳', () => {
+            slot.rot = (slot.rot + 1) % 4;
+            slot.dx = 0;
+            slot.dy = 0;
+          });
+
+          const pointers = new Map();
+          let gesture = null;
+          let before = null;
+          const rebase = () => {
+            const pts = [...pointers.values()];
+            if (!pts.length) { gesture = null; return; }
+            const [a, b] = pts;
+            gesture = {
+              x: b ? (a.x + b.x) / 2 : a.x,
+              y: b ? (a.y + b.y) / 2 : a.y,
+              dist: b ? Math.hypot(a.x - b.x, a.y - b.y) : 0,
+              zoom: slot.zoom, dx: slot.dx, dy: slot.dy
+            };
+          };
+          hit.addEventListener('pointerdown', (e) => {
+            if (!pointers.size) before = snapshotState();
+            hit.setPointerCapture(e.pointerId);
+            pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            rebase();
+          });
+          hit.addEventListener('pointermove', (e) => {
+            if (slotDrag && slotDrag.pointerId === e.pointerId) {
+              const target = document.elementFromPoint(e.clientX, e.clientY)?.closest('.slot-hit');
+              overlaySlots.querySelectorAll('.slot-hit').forEach(el => el.classList.toggle('drag-over', el === target && el !== hit));
+              return;
+            }
+            if (!pointers.has(e.pointerId) || !gesture) return;
+            pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            const [a, b] = [...pointers.values()];
+            const x = b ? (a.x + b.x) / 2 : a.x;
+            const y = b ? (a.y + b.y) / 2 : a.y;
+            if (b && gesture.dist > 0) {
+              const dist = Math.hypot(a.x - b.x, a.y - b.y);
+              slot.zoom = Math.max(1, Math.min(MAX_ZOOM, gesture.zoom * dist / gesture.dist));
+            }
+            const ratio = slot.zoom / gesture.zoom;
+            const toBase = bw / dispW;
+            slot.dx = gesture.dx * ratio + (x - gesture.x) * toBase;
+            slot.dy = gesture.dy * ratio + (y - gesture.y) * toBase;
+            clampSlot(slot, rect);
+            zoomBtn.textContent = zoomLabel();
+            drawScene(canvas, 1200);
+          });
+          const end = (e) => {
+            if (slotDrag && slotDrag.pointerId === e.pointerId) {
+              const targetEl = document.elementFromPoint(e.clientX, e.clientY)?.closest('.slot-hit');
+              const from = slotDrag.from;
+              const to = targetEl ? [...overlaySlots.querySelectorAll('.slot-hit')].indexOf(targetEl) : -1;
+              if (to >= 0 && to !== from && state.slots[to]) {
+                pushHistory();
+                const a = state.slots[from], b = state.slots[to];
+                const photoKeys = ['imgKey','zoom','dx','dy','rot','bright','contrast','sat','warm'];
+                photoKeys.forEach(k => { const temp = a[k]; a[k] = b[k]; b[k] = temp; });
+                selectedSlotIndex = to;
+                render();
+              }
+              slotDrag = null;
+              overlaySlots.querySelectorAll('.slot-hit').forEach(el => el.classList.remove('drag-over','dragging'));
+            }
+            if (!pointers.delete(e.pointerId)) return;
+            rebase();
+            if (!pointers.size && before !== snapshotState()) {
+              pushHistory(before);
+              scheduleSave();
+            }
+          };
+          hit.addEventListener('pointerup', end);
+          hit.addEventListener('pointercancel', end);
+          let holdTimer = null;
+          hit.addEventListener('pointerdown', (e) => {
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
+            clearTimeout(holdTimer);
+            holdTimer = setTimeout(() => {
+              if (pointers.size === 1 && slot.imgKey) {
+                slotDrag = { from: idx, pointerId: e.pointerId };
+                hit.classList.add('dragging');
+                hit.style.zIndex = '20';
+              }
+            }, 420);
+          });
+          ['pointerup','pointercancel','pointermove'].forEach(type => hit.addEventListener(type, () => { if (type !== 'pointermove' || !slotDrag) clearTimeout(holdTimer); }));
+        }
+
+        overlaySlots.appendChild(hit);
+      });
+
+      renderTextHits(dispW, dispH, bw);
+      scheduleSave();
+    }
+
+    function renderTextHits(dispW, dispH, bw) {
+      const c = canvas.getContext('2d');
+      state.texts.forEach((t) => {
+        const size = t.size * (bw / 1200);
+        c.save();
+        c.font = `700 ${size}px ${t.font}`;
+        const boxW = c.measureText(t.text).width + size * 0.8;
+        c.restore();
+
+        const hit = document.createElement('div');
+        hit.className = 'text-hit';
+        const place = () => {
+          hit.style.left = t.x * dispW + 'px';
+          hit.style.top = t.y * dispH + 'px';
+        };
+        place();
+        hit.style.width = Math.max(44, boxW * dispW / bw) + 'px';
+        hit.style.height = Math.max(36, size * 1.45 * dispW / bw) + 'px';
+
+        let drag = null;
+        hit.addEventListener('pointerdown', (e) => {
+          hit.setPointerCapture(e.pointerId);
+          drag = { x: e.clientX, y: e.clientY, tx: t.x, ty: t.y, before: snapshotState() };
+        });
+        hit.addEventListener('pointermove', (e) => {
+          if (!drag) return;
+          t.x = Math.max(0, Math.min(1, drag.tx + (e.clientX - drag.x) / dispW));
+          t.y = Math.max(0, Math.min(1, drag.ty + (e.clientY - drag.y) / dispH));
+          place();
+          drawScene(canvas, 1200);
+        });
+        const end = () => {
+          if (!drag) return;
+          if (t.x !== drag.tx || t.y !== drag.ty) pushHistory(drag.before);
+          drag = null;
+        };
+        hit.addEventListener('pointerup', end);
+        hit.addEventListener('pointercancel', end);
+        overlaySlots.appendChild(hit);
+      });
+    }
+
+    function renderTabs() {
+      tabsBar.innerHTML = '';
+      TABS.forEach((tab) => {
+        const btn = document.createElement('button');
+        btn.className = 'tab-btn' + (tab.id === activeTab ? ' active' : '');
+        btn.innerHTML = `<span class="tab-ico">${tab.ico}</span><span>${tab.label}</span>`;
+        btn.addEventListener('click', () => {
+          if (tab.id === 'plus') {
+            targetSlotIndex = findNextEmptySlot(selectedSlotIndex);
+            fileInput.click();
+            return;
+          }
+          activeTab = tab.id;
+          renderTabs();
+          renderSubBar();
+        });
+        tabsBar.appendChild(btn);
+      });
+    }
+
+    function renderSubBar() {
+      subBar.innerHTML = '';
+      if (activeTab === 'ratio') {
+        Object.keys(RATIOS).forEach((r) => {
+          const chip = document.createElement('button');
+          chip.className = 'chip' + (state.ratio === r ? ' active' : '');
+          chip.textContent = r;
+          chip.addEventListener('click', () => {
+            pushHistory();
+            state.ratio = r;
+            clampAllSlots();
+            render();
+            renderSubBar();
+          });
+          subBar.appendChild(chip);
+        });
+      } else if (activeTab === 'layout') {
+        const names = { '2x2': '2×2', '2cols': '2 колонки', '2rows': '2 строки', '1+2': '1 сверху + 2', '2+1': '2 сверху + 1', '1+3': '1+3', '1+4': '1+4', '1+5': '1+5', '2+4': '2+4', '3rows': '3 полосы', '3cols': '3 колонки', '4rows': '4 полосы', '4cols': '4 колонки', '2x3': '2×3', '3x2': '3×2', '3x3': '3×3', '3x4': '3×4', '4x3': '4×3', '1photo': '1 фото' };
+        LAYOUTS.forEach((l) => {
+          const chip = document.createElement('button');
+          chip.className = 'chip layout-chip' + (state.layout === l ? ' active' : '');
+          chip.setAttribute('aria-label', `${names[l]}, ${getSlotCountForLayout(l)} фото`);
+          const thumb = document.createElement('span');
+          thumb.className = 'layout-thumb';
+          const previewRects = computeRects(100, 84, l, 3);
+          previewRects.forEach(([x, y, w, h]) => {
+            const cell = document.createElement('span');
+            cell.style.left = `${x}%`; cell.style.top = `${y}%`;
+            cell.style.width = `${w}%`; cell.style.height = `${h}%`;
+            thumb.appendChild(cell);
+          });
+          const label = document.createElement('span');
+          label.className = 'layout-name';
+          label.textContent = `${names[l]} · ${getSlotCountForLayout(l)}`;
+          chip.append(thumb, label);
+          chip.addEventListener('click', () => {
+            pushHistory();
+            state.layout = l;
+            ensureSlotCount();
+            clampAllSlots();
+            render();
+            renderSubBar();
+          });
+          subBar.appendChild(chip);
+        });
+      } else if (activeTab === 'color') {
+        COLORS.forEach((hex) => {
+          const chip = document.createElement('button');
+          chip.className = 'chip' + (state.bg === hex ? ' active' : '');
+          chip.textContent = hex;
+          chip.style.borderLeft = `12px solid ${hex}`;
+          chip.addEventListener('click', () => {
+            pushHistory();
+            state.bg = hex;
+            render();
+            renderSubBar();
+          });
+          subBar.appendChild(chip);
+        });
+      } else if (activeTab === 'border') {
+        const gapWrap = document.createElement('div');
+        gapWrap.className = 'range-wrap';
+        gapWrap.innerHTML = `<span>Зазор</span><input type="range" min="0" max="48" value="${state.gap}" />`;
+        bindSlider(gapWrap.querySelector('input'), (v) => { state.gap = Number(v); clampAllSlots(); });
+
+        const radWrap = document.createElement('div');
+        radWrap.className = 'range-wrap';
+        radWrap.innerHTML = `<span>Углы</span><input type="range" min="0" max="64" value="${state.radius}" />`;
+        bindSlider(radWrap.querySelector('input'), (v) => { state.radius = Number(v); });
+        subBar.append(gapWrap, radWrap);
+      } else if (activeTab === 'text') {
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'input-text';
+        input.placeholder = 'Подпись...';
+        const addBtn = document.createElement('button');
+        addBtn.className = 'chip active';
+        addBtn.textContent = '+ Текст';
+        addBtn.addEventListener('click', () => {
+          const val = (input.value || 'DROP').trim();
+          pushHistory();
+          state.texts.push({
+            text: val,
+            x: 0.5,
+            y: 0.88,
+            size: 46,
+            font: FONTS[0],
+            color: '#ffffff',
+            stroke: 6,
+            pill: true
+          });
+          input.value = '';
+          render();
+        });
+        subBar.append(input, addBtn);
+      } else if (activeTab === 'tex') {
+        TEX_TYPES.forEach((t) => {
+          const chip = document.createElement('button');
+          chip.className = 'chip' + (state.texType === t.id ? ' active' : '');
+          chip.textContent = t.label;
+          chip.addEventListener('click', () => {
+            pushHistory();
+            state.texType = t.id;
+            render();
+            renderSubBar();
+          });
+          subBar.appendChild(chip);
+        });
+
+        const strWrap = document.createElement('div');
+        strWrap.className = 'range-wrap';
+        strWrap.innerHTML = `<span>Сила</span><input type="range" min="0" max="1" step="0.05" value="${state.texStrength}" />`;
+        bindSlider(strWrap.querySelector('input'), (v) => { state.texStrength = Number(v); });
+
+        const tileWrap = document.createElement('div');
+        tileWrap.className = 'range-wrap';
+        tileWrap.innerHTML = `<span>Тайл</span><input type="range" min="32" max="160" step="16" value="${state.texTile}" />`;
+        bindSlider(tileWrap.querySelector('input'), (v) => { state.texTile = Number(v); });
+
+        const blendBtn = document.createElement('button');
+        blendBtn.className = 'chip';
+        blendBtn.textContent = `Blend: ${state.texBlend}`;
+        blendBtn.addEventListener('click', () => {
+          pushHistory();
+          const idx = (BLEND_MODES.indexOf(state.texBlend) + 1) % BLEND_MODES.length;
+          state.texBlend = BLEND_MODES[idx];
+          render();
+          renderSubBar();
+        });
+
+        subBar.append(strWrap, tileWrap, blendBtn);
+      } else if (activeTab === 'adj') {
+        const slot = state.slots[selectedSlotIndex];
+        if (!slot || !slot.imgKey) {
+          subBar.innerHTML = '<div class="range-wrap">Выбери ячейку с фото</div>';
+          return;
+        }
+        const chip = (label, fn) => {
+          const b = document.createElement('button');
+          b.className = 'chip';
+          b.textContent = label;
+          b.addEventListener('click', () => {
+            pushHistory();
+            fn();
+            render();
+            renderSubBar();
+          });
+          subBar.appendChild(b);
+        };
+        chip('✨ Авто', () => Object.assign(slot, autoAdjust(imageStore.get(slot.imgKey))));
+        [['bright', 'Яркость', 50, 150], ['contrast', 'Контраст', 50, 150], ['sat', 'Насыщ.', 0, 200], ['warm', 'Тепло', -40, 40]].forEach(([prop, label, min, max]) => {
+          const wrap = document.createElement('div');
+          wrap.className = 'range-wrap';
+          wrap.innerHTML = `<span>${label}</span><input type="range" min="${min}" max="${max}" value="${slot[prop]}" />`;
+          bindSlider(wrap.querySelector('input'), (v) => { slot[prop] = Number(v); });
+          subBar.appendChild(wrap);
+        });
+        chip('Ко всем', () => state.slots.forEach((s) => {
+          Object.keys(ADJ_DEFAULT).forEach((k) => { s[k] = slot[k]; });
+        }));
+        chip('Оригинал', () => Object.assign(slot, ADJ_DEFAULT));
+      } else if (activeTab === 'wm') {
+        const chip = (label, active, fn) => {
+          const b = document.createElement('button');
+          b.className = 'chip' + (active ? ' active' : '');
+          b.textContent = label;
+          b.addEventListener('click', () => {
+            pushHistory();
+            fn();
+            render();
+            renderSubBar();
+          });
+          subBar.appendChild(b);
+        };
+        chip(state.wmOn ? 'Знак: вкл' : 'Знак: выкл', state.wmOn, () => {
+          state.wmOn = !state.wmOn;
+          if (state.wmOn && !state.wmText) showToast('Впиши свой ник');
+        });
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'input-text';
+        input.value = state.wmText;
+        input.placeholder = '@твой_ник';
+        let before = null;
+        input.addEventListener('input', () => {
+          if (before === null) before = snapshotState();
+          state.wmText = input.value;
+          render();
+        });
+        input.addEventListener('change', () => {
+          if (before !== null) pushHistory(before);
+          before = null;
+        });
+        subBar.appendChild(input);
+        [['tl', '↖'], ['tr', '↗'], ['mm', '•'], ['bl', '↙'], ['br', '↘']].forEach(([pos, label]) => {
+          chip(label, state.wmPos === pos, () => { state.wmPos = pos; state.wmOn = true; });
+        });
+        const wrap = document.createElement('div');
+        wrap.className = 'range-wrap';
+        wrap.innerHTML = `<span>Прозрачн.</span><input type="range" min="0.2" max="1" step="0.05" value="${state.wmOpacity}" />`;
+        bindSlider(wrap.querySelector('input'), (v) => { state.wmOpacity = Number(v); });
+        subBar.appendChild(wrap);
+      } else if (activeTab === 'fx') {
+        const vigWrap = document.createElement('div');
+        vigWrap.className = 'range-wrap';
+        vigWrap.innerHTML = `<span>Виньетка</span><input type="range" min="0" max="1" step="0.05" value="${state.vignette}" />`;
+        bindSlider(vigWrap.querySelector('input'), (v) => { state.vignette = Number(v); });
+
+        const grWrap = document.createElement('div');
+        grWrap.className = 'range-wrap';
+        grWrap.innerHTML = `<span>Зерно</span><input type="range" min="0" max="1" step="0.05" value="${state.grain}" />`;
+        bindSlider(grWrap.querySelector('input'), (v) => { state.grain = Number(v); });
+        subBar.append(vigWrap, grWrap);
+      }
+    }
+
+    function decode(blob) {
+      return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(); };
+        img.src = url;
+      });
+    }
+
+    // большие фото уменьшаем: меньше памяти, быстрее коррекция
+    async function loadPhoto(file) {
+      const src = await decode(file);
+      const k = Math.min(1, MAX_SIDE / Math.max(src.width, src.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(src.width * k);
+      c.height = Math.round(src.height * k);
+      c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+      const type = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+      const blob = await new Promise((r) => c.toBlob(r, type, 0.93));
+      return { img: c, blob };
+    }
+
+    let dbPromise = null;
+    let saveTimer = null;
+    let restored = false;
+    function db() {
+      dbPromise = dbPromise || new Promise((resolve, reject) => {
+        const req = indexedDB.open('dark-studio', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('kv');
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      return dbPromise;
+    }
+
+    async function saveDraft() {
+      clearTimeout(saveTimer);
+      if (!restored) return;
+      try {
+        const store = (await db()).transaction('kv', 'readwrite').objectStore('kv');
+        const keys = state.slots.map((s) => s.imgKey).filter(Boolean);
+        store.clear();
+        store.put(snapshotState(), 'state');
+        keys.forEach((k) => store.put(blobStore.get(k), k));
+      } catch (_) {}
+    }
+
+    function scheduleSave() {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(saveDraft, 400);
+    }
+
+    async function restoreDraft() {
+      try {
+        const base = await db();
+        const get = (k) => new Promise((resolve) => {
+          const req = base.transaction('kv').objectStore('kv').get(k);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+        });
+        const raw = await get('state');
+        if (!raw) return;
+        const draft = JSON.parse(raw);
+        for (const slot of draft.slots) {
+          if (!slot.imgKey) continue;
+          const blob = await get(slot.imgKey);
+          if (!blob) { slot.imgKey = null; continue; }
+          const img = await decode(blob);
+          imageStore.set(slot.imgKey, img);
+          blobStore.set(slot.imgKey, blob);
+        }
+        state = { ...createInitialState(), ...draft };
+        render();
+        renderSubBar();
+      } catch (_) {
+      } finally {
+        restored = true;
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') saveDraft();
+    });
+
+    fileInput.addEventListener('change', (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      pushHistory();
+      const order = [];
+      for (let i = 0; i < state.slots.length; i++) {
+        const candidate = (targetSlotIndex + i) % state.slots.length;
+        order.push(candidate);
+      }
+      files.forEach((file, fileIdx) => {
+        const slotIdx = fileIdx === 0 ? targetSlotIndex : order[fileIdx % order.length];
+        if (slotIdx == null || slotIdx >= state.slots.length) return;
+        loadPhoto(file).then(({ img, blob }) => {
+          const key = 'img_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+          imageStore.set(key, img);
+          blobStore.set(key, blob);
+          const slot = state.slots[slotIdx];
+          if (!slot) return;
+          Object.assign(slot, PHOTO_DEFAULT, { imgKey: key });
+          clampAllSlots();
+          render();
+          renderSubBar();
+        }).catch(() => showToast('Не удалось открыть фото'));
+      });
+      fileInput.value = '';
+    });
+
+    document.getElementById('shuffleBtn').addEventListener('click', () => {
+      if (state.slots.length < 2) return;
+      pushHistory();
+      const photos = state.slots.map(({ id, ...photo }) => photo);
+      photos.unshift(photos.pop());
+      state.slots.forEach((s, i) => Object.assign(s, photos[i], { dx: 0, dy: 0 }));
+      clampAllSlots();
+      render();
+      showToast('Кадры перемешаны');
+    });
+
+    document.getElementById('undoBtn').addEventListener('click', () => {
+      if (!history.past.length) return;
+      history.future.push(snapshotState());
+      applySnapshot(history.past.pop());
+    });
+
+    document.getElementById('redoBtn').addEventListener('click', () => {
+      if (!history.future.length) return;
+      history.past.push(snapshotState());
+      applySnapshot(history.future.pop());
+    });
+
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      pushHistory();
+      const { wmOn, wmText, wmPos, wmOpacity } = state;
+      state = { ...createInitialState(), wmOn, wmText, wmPos, wmOpacity };
+      selectedSlotIndex = 0;
+      render();
+      renderSubBar();
+      showToast('Сброшено');
+    });
+
+    document.getElementById('helpBtn').addEventListener('click', () => {
+      document.getElementById('helpModal').classList.add('open');
+    });
+
+    function renderLayersList() {
+      const list = document.getElementById('layersList');
+      list.innerHTML = '';
+      if (!state.texts.length) {
+        list.innerHTML = '<p>Текстовых слоёв пока нет. Открой вкладку «Текст».</p>';
+        return;
+      }
+      state.texts.forEach((t, i) => {
+        const row = document.createElement('div');
+        row.className = 'layer-row';
+        const name = document.createElement('input');
+        name.type = 'text';
+        name.className = 'input-text';
+        name.value = t.text;
+        let before = null;
+        name.addEventListener('input', () => {
+          if (before === null) before = snapshotState();
+          t.text = name.value;
+          render();
+        });
+        name.addEventListener('change', () => {
+          if (before !== null) pushHistory(before);
+          before = null;
+        });
+        const size = document.createElement('input');
+        size.type = 'range';
+        size.min = 20;
+        size.max = 140;
+        size.value = t.size;
+        size.title = 'Размер';
+        bindSlider(size, (v) => { t.size = Number(v); });
+        row.append(name, size);
+        const del = document.createElement('button');
+        del.className = 'btn';
+        del.textContent = 'Удалить';
+        del.addEventListener('click', () => {
+          pushHistory();
+          state.texts.splice(i, 1);
+          render();
+          renderLayersList();
+        });
+        row.appendChild(del);
+        list.appendChild(row);
+      });
+    }
+
+    document.getElementById('layersBtn').addEventListener('click', () => {
+      renderLayersList();
+      document.getElementById('layersModal').classList.add('open');
+    });
+
+    async function buildExport(res) {
+      exportRes = res;
+      document.querySelectorAll('#exportModal .chip[data-res]').forEach((c) => {
+        c.classList.toggle('active', Number(c.dataset.res) === res);
+      });
+      const off = document.createElement('canvas');
+      drawScene(off, res);
+      off.toBlob((blob) => {
+        if (!blob) return;
+        if (currentExportUrl) URL.revokeObjectURL(currentExportUrl);
+        currentExportBlob = blob;
+        currentExportUrl = URL.createObjectURL(blob);
+        document.getElementById('exportPreview').src = currentExportUrl;
+      }, 'image/jpeg', 0.94);
+    }
+
+    document.getElementById('doneBtn').addEventListener('click', async () => {
+      await buildExport(exportRes);
+      document.getElementById('exportModal').classList.add('open');
+    });
+
+    document.querySelectorAll('#exportModal .chip[data-res]').forEach((chip) => {
+      chip.addEventListener('click', () => buildExport(Number(chip.dataset.res)));
+    });
+
+    document.getElementById('shareBtn').addEventListener('click', async () => {
+      if (!currentExportBlob) return;
+      const file = new File([currentExportBlob], `dark-studio-${exportRes}.jpg`, { type: 'image/jpeg' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: 'Dark Studio' });
+          return;
+        } catch (_) {}
+      }
+      const a = document.createElement('a');
+      a.href = currentExportUrl;
+      a.download = `dark-studio-${exportRes}.jpg`;
+      a.click();
+    });
+
+    document.querySelectorAll('[data-close]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.close;
+        document.getElementById(id).classList.remove('open');
+        if (id === 'exportModal' && currentExportUrl) {
+          URL.revokeObjectURL(currentExportUrl);
+          currentExportUrl = null;
+          currentExportBlob = null;
+        }
+      });
+    });
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    window.addEventListener('resize', render);
+    renderTabs();
+    renderSubBar();
+    render();
+    syncHistoryButtons();
+    restoreDraft();
+  </script>
+</body>
+</html>
