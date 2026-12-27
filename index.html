@@ -405,7 +405,7 @@
         <h3>Шпаргалка Dark Studio</h3>
         <button class="btn" data-close="helpModal">Закрыть</button>
       </div>
-      <p><strong>Быстрый старт:</strong> тапни <strong>+</strong> в ячейке → выбери фото → двигай кадр пальцем и переключай <strong>1x → 1.25x → 1.5x → 2x</strong>.</p>
+      <p><strong>Быстрый старт:</strong> тапни <strong>+</strong> в ячейке → выбери одно или несколько фото → двигай кадр пальцем и переключай <strong>1x → 1.25x → 1.5x → 2x</strong>. Несколько фото заполняют свободные ячейки, не затирая уже добавленные. Если места не хватает, выбери больший макет.</p>
       <p><strong>Текст:</strong> перетаскивай подпись пальцем; текст и размер меняются в <strong>Слоях</strong>.</p>
       <p><strong>Жесты:</strong> двумя пальцами зум до 4x, <strong>⟳</strong> поворачивает на 90°.</p>
       <p><strong>Коррекция</strong> действует на выбранную ячейку. <strong>Знак</strong> ставит водяной знак. Черновик сохраняется сам.</p>
@@ -453,7 +453,7 @@
     </div>
   </div>
 
-  <div class="toast" id="toast"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script>
     // Common social-media, print and free canvas proportions.
@@ -504,6 +504,7 @@
     let grainCanvasCache = null;
     let selectedSlotIndex = 0;
     let targetSlotIndex = 0;
+    let loadingPhotos = false;
     let activeTab = 'layout';
     let exportRes = 1600;
     let currentExportBlob = null;
@@ -614,6 +615,21 @@
       const emptyIdx = state.slots.findIndex((s) => !s.imgKey);
       if (emptyIdx !== -1) return emptyIdx;
       return Math.max(0, Math.min(preferredIndex, state.slots.length - 1));
+    }
+
+    // Keep filled cells untouched during batch import; visit each cell at most once.
+    function planImportSlots(slots, preferredIndex) {
+      if (!slots.length) return [];
+      const start = Math.max(0, Math.min(preferredIndex, slots.length - 1));
+      return Array.from({ length: slots.length }, (_, offset) => (start + offset) % slots.length)
+        .filter(index => !slots[index].imgKey);
+    }
+
+    function openPhotoPicker(preferredIndex) {
+      if (!restored) { showToast('Восстанавливаем черновик…'); return; }
+      if (loadingPhotos) { showToast('Дождись загрузки фото'); return; }
+      targetSlotIndex = preferredIndex;
+      fileInput.click();
     }
 
     function computeRects(w, h, layout, gap) {
@@ -1022,11 +1038,11 @@
           const plus = document.createElement('button');
           plus.className = 'slot-plus';
           plus.textContent = '+';
+          plus.setAttribute('aria-label', `Добавить фото в ячейку ${idx + 1}`);
           plus.addEventListener('click', (e) => {
             e.stopPropagation();
             selectedSlotIndex = idx;
-            targetSlotIndex = idx;
-            fileInput.click();
+            openPhotoPicker(idx);
           });
           hit.appendChild(plus);
         } else {
@@ -1194,10 +1210,10 @@
         const btn = document.createElement('button');
         btn.className = 'tab-btn' + (tab.id === activeTab ? ' active' : '');
         btn.innerHTML = `<span class="tab-ico">${tab.ico}</span><span>${tab.label}</span>`;
+        if (tab.id === 'plus') btn.title = 'Добавить фото; в полной сетке можно заменить выбранное';
         btn.addEventListener('click', () => {
           if (tab.id === 'plus') {
-            targetSlotIndex = findNextEmptySlot(selectedSlotIndex);
-            fileInput.click();
+            openPhotoPicker(findNextEmptySlot(selectedSlotIndex));
             return;
           }
           activeTab = tab.id;
@@ -1439,11 +1455,12 @@
       const src = await decode(file);
       const k = Math.min(1, MAX_SIDE / Math.max(src.width, src.height));
       const c = document.createElement('canvas');
-      c.width = Math.round(src.width * k);
-      c.height = Math.round(src.height * k);
+      c.width = Math.max(1, Math.round(src.width * k));
+      c.height = Math.max(1, Math.round(src.height * k));
       c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
       const type = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
       const blob = await new Promise((r) => c.toBlob(r, type, 0.93));
+      if (!blob) throw new Error('Could not encode photo');
       return { img: c, blob };
     }
 
@@ -1509,31 +1526,76 @@
       if (document.visibilityState === 'hidden') saveDraft();
     });
 
-    fileInput.addEventListener('change', (e) => {
-      const files = Array.from(e.target.files || []);
+    async function importPhotos(files, preferredIndex) {
       if (!files.length) return;
-      pushHistory();
-      const order = [];
-      for (let i = 0; i < state.slots.length; i++) {
-        const candidate = (targetSlotIndex + i) % state.slots.length;
-        order.push(candidate);
+      if (!restored) { showToast('Восстанавливаем черновик…'); return; }
+      if (loadingPhotos) { showToast('Дождись загрузки фото'); return; }
+
+      let targets = planImportSlots(state.slots, preferredIndex);
+      if (!targets.length) {
+        if (files.length !== 1 || !state.slots.length) {
+          showToast('Нет свободных ячеек. Выбери больший макет.');
+          return;
+        }
+        if (!window.confirm('Заменить фото в выбранной ячейке?')) return;
+        targets = [Math.max(0, Math.min(preferredIndex, state.slots.length - 1))];
       }
-      files.forEach((file, fileIdx) => {
-        const slotIdx = fileIdx === 0 ? targetSlotIndex : order[fileIdx % order.length];
-        if (slotIdx == null || slotIdx >= state.slots.length) return;
-        loadPhoto(file).then(({ img, blob }) => {
+
+      const before = snapshotState();
+      const ready = [];
+      let failed = 0;
+      let examined = 0;
+      loadingPhotos = true;
+      try {
+        // Decode sequentially to avoid a burst of large images on mobile.
+        for (const file of files) {
+          if (ready.length >= targets.length) break;
+          if (snapshotState() !== before) {
+            showToast('Коллаж изменился. Выбери фото снова.');
+            return;
+          }
+          examined++;
+          try {
+            ready.push(await loadPhoto(file));
+          } catch (_) {
+            failed++;
+          }
+        }
+
+        // The user may have changed the layout, reset or used undo during decoding.
+        // Do not apply an older import to a newer collage.
+        if (snapshotState() !== before) {
+          showToast('Коллаж изменился. Выбери фото снова.');
+          return;
+        }
+        if (!ready.length) { showToast('Не удалось открыть фото'); return; }
+
+        pushHistory(before);
+        ready.forEach(({ img, blob }, i) => {
           const key = 'img_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
           imageStore.set(key, img);
           blobStore.set(key, blob);
-          const slot = state.slots[slotIdx];
-          if (!slot) return;
-          Object.assign(slot, PHOTO_DEFAULT, { imgKey: key });
-          clampAllSlots();
-          render();
-          renderSubBar();
-        }).catch(() => showToast('Не удалось открыть фото'));
-      });
+          Object.assign(state.slots[targets[i]], PHOTO_DEFAULT, { imgKey: key });
+        });
+        selectedSlotIndex = targets[0];
+        clampAllSlots();
+        render();
+        renderSubBar();
+
+        const skipped = files.length - examined;
+        let message = `Добавлено: ${ready.length}`;
+        if (failed) message += ` · Не открылись: ${failed}`;
+        if (skipped) message += ` · Не поместились: ${skipped}. Выбери больший макет.`;
+        showToast(message);
+      } finally {
+        loadingPhotos = false;
+      }
+    }
+
+    fileInput.addEventListener('change', (e) => {
+      const files = Array.from(e.target.files || []);
       fileInput.value = '';
+      importPhotos(files, targetSlotIndex);
     });
 
     document.getElementById('shuffleBtn').addEventListener('click', () => {
