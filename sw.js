@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dark-studio-v8';
+const CACHE_NAME = 'dark-studio-v9';
 const ASSETS = ['./', './index.html', './manifest.json', './icon.svg', './apple-touch-icon.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {

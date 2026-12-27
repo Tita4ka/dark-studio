@@ -258,6 +258,25 @@
     }
     .tabs-bar::-webkit-scrollbar { display: none; }
 
+    /* Fast mobile workflow; the existing full tool strip is still available. */
+    .quick-bar { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px; padding:6px 8px; border-bottom:1px solid var(--line); }
+    .quick-bar button { min-height:42px; padding:5px 2px; font-size:11px; white-space:nowrap; }
+    .quick-bar button[aria-pressed="true"], .quick-bar button[aria-expanded="true"] { border-color:var(--accent); color:var(--accent); }
+    .quick-bar button.btn-primary { color:#061018; }
+    .bottom-nav.simple-mode .tabs-bar { display:none; }
+    .crop-chip { min-height:38px; min-width:40px; padding:6px 10px; }
+    .crop-zoom { gap:6px; white-space:nowrap; }
+    .crop-zoom input[type="range"] { width:104px; }
+    .crop-zoom output { min-width:32px; color:var(--text); font-variant-numeric:tabular-nums; }
+    .product-preset { border-color:#38bdf879; color:#c9f2ff; min-height:54px; }
+    .export-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    .export-actions .btn-primary { min-height:42px; flex:1 0 130px; }
+    .export-actions .btn { min-height:42px; }
+    #exportStatus { min-height:1.5em; font-size:12px; }
+    .toast { max-width:calc(100vw - 24px); text-align:center; }
+    @media(max-width:360px){.quick-bar{gap:3px;padding:5px}.quick-bar button{font-size:10px;min-height:40px}.topbar{gap:4px;padding-left:8px;padding-right:8px}.topbar-group{gap:4px}}
+    @media(max-height:560px){.quick-bar button{min-height:34px}.sub-bar{min-height:44px;padding-top:5px;padding-bottom:5px}.layout-chip{min-height:60px}.layout-thumb{height:32px}}
+
     .tab-btn {
       flex: 1 0 68px;
       background: none;
@@ -378,7 +397,7 @@
       <div class="topbar-group">
         <button class="btn btn-icon" id="shuffleBtn" title="Перемешать">⇄</button>
         <button class="btn btn-icon" id="helpBtn" title="Шпаргалка">?</button>
-        <button class="btn btn-primary" id="doneBtn">Готово</button>
+        <button class="btn btn-primary" id="doneBtn">Сохранить</button>
       </div>
     </header>
 
@@ -390,7 +409,14 @@
       <button class="layers-fab" id="layersBtn">Слои</button>
     </main>
 
-    <nav class="bottom-nav">
+    <nav class="bottom-nav simple-mode">
+      <div class="quick-bar" aria-label="Быстрые инструменты">
+        <button class="btn" type="button" id="quickPhoto">＋ Фото</button>
+        <button class="btn" type="button" id="quickGrid" aria-controls="subBar" aria-pressed="true">▦ Сетка</button>
+        <button class="btn" type="button" id="quickCrop" aria-controls="subBar" aria-pressed="false">◫ Кадр</button>
+        <button class="btn" type="button" id="moreToolsBtn" aria-controls="tabsBar" aria-expanded="false">⋯ Ещё</button>
+        <button class="btn btn-primary" type="button" id="quickSave">↓ Сохранить</button>
+      </div>
       <div class="sub-bar" id="subBar"></div>
       <div class="tabs-bar" id="tabsBar"></div>
     </nav>
@@ -406,6 +432,8 @@
         <button class="btn" data-close="helpModal">Закрыть</button>
       </div>
       <p><strong>Быстрый старт:</strong> тапни <strong>+</strong> в ячейке → выбери одно или несколько фото → двигай кадр пальцем и переключай <strong>1x → 1.25x → 1.5x → 2x</strong>. Несколько фото заполняют свободные ячейки, не затирая уже добавленные. Если места не хватает, выбери больший макет.</p>
+      <p><strong>Кадр:</strong> выбери ячейку с фото и открой «Кадр» — точный масштаб, сдвиг стрелками, поворот в обе стороны и центрирование. «Ещё» откроет все прежние инструменты.</p>
+      <p><strong>Товар 4:5:</strong> в разделе «Сетка» есть готовый тёмный макет для вещей и часов — он сохраняет все загруженные фото.</p>
       <p><strong>Текст:</strong> перетаскивай подпись пальцем; текст и размер меняются в <strong>Слоях</strong>.</p>
       <p><strong>Жесты:</strong> двумя пальцами зум до 4x, <strong>⟳</strong> поворачивает на 90°.</p>
       <p><strong>Коррекция</strong> действует на выбранную ячейку. <strong>Знак</strong> ставит водяной знак. Черновик сохраняется сам.</p>
@@ -421,7 +449,7 @@
         </tbody>
       </table>
       <p><strong>Монтаж и геймдизайн-текстуры:</strong> в разделе <strong>Текстуры</strong> есть карты для сцен и уровней — <em>UV-сетка</em>, <em>Пыль / Noise</em>, <em>CRT / Монтаж</em>, <em>Halftone</em>, <em>Скол / Edge</em> — с регулировкой силы, тайлинга и режима смешивания.</p>
-      <p><strong>iPhone:</strong> в окне «Готово» зажми картинку → «Сохранить в Фото» или используй «Поделиться».</p>
+      <p><strong>Экспорт:</strong> выбери JPG, PNG или WebP и размер 1600/3200 px. Скачай готовый файл или поделись им; на iPhone можно зажать изображение и выбрать «Сохранить в Фото».</p>
     </div>
   </div>
 
@@ -443,11 +471,18 @@
         <h3>Экспорт</h3>
         <button class="btn" data-close="exportModal">Закрыть</button>
       </div>
-      <div style="display:flex;gap:8px;margin-top:8px;">
+      <div class="export-actions" style="margin-top:8px;">
         <button class="chip active" data-res="1600">1600px</button>
         <button class="chip" data-res="3200">3200px</button>
-        <button class="btn btn-primary" id="shareBtn" style="margin-left:auto;">Поделиться</button>
+        <button class="chip active" data-fmt="jpeg">JPG</button>
+        <button class="chip" data-fmt="png">PNG</button>
+        <button class="chip" data-fmt="webp">WebP</button>
       </div>
+      <div class="export-actions" style="margin-top:8px;">
+        <button class="btn btn-primary" id="downloadExportBtn" disabled>↓ Скачать фото</button>
+        <button class="btn" id="shareBtn" disabled>Поделиться</button>
+      </div>
+      <p id="exportStatus" role="status" aria-live="polite"></p>
       <img id="exportPreview" class="export-img" alt="Предпросмотр экспорта" />
       <p>На iPhone: зажми изображение выше и выбери «Сохранить в Фото».</p>
     </div>
@@ -481,6 +516,7 @@
     const BLEND_MODES = ['overlay', 'multiply', 'screen', 'source-over'];
     const TABS = [
       { id: 'plus', ico: '+', label: 'Фото' },
+      { id: 'crop', ico: '◫', label: 'Кадр' },
       { id: 'ratio', ico: '◫', label: 'Пропорции' },
       { id: 'layout', ico: '⊞', label: 'Макет' },
       { id: 'color', ico: '◐', label: 'Цвет' },
@@ -507,6 +543,10 @@
     let loadingPhotos = false;
     let activeTab = 'layout';
     let exportRes = 1600;
+    let exportFmt = 'jpeg';
+    let exportGeneration = 0;
+    let advancedMode = false;
+    try { advancedMode = localStorage.getItem('dark_studio_advanced') === '1'; } catch (_) {}
     let currentExportBlob = null;
     let currentExportUrl = null;
 
@@ -608,6 +648,27 @@
       }
     }
 
+    function productLayoutFor(slots) {
+      // Never truncate a populated cell, even when photos occupy late positions.
+      const required = Math.max(4, ...slots.map((slot, i) => slot.imgKey ? i + 1 : 0));
+      return required <= 4 ? '2x2' : required <= 6 ? '2x3' : required <= 9 ? '3x3' : '3x4';
+    }
+
+    function applyProductPreset() {
+      const before = snapshotState();
+      state.layout = productLayoutFor(state.slots);
+      state.ratio = '4:5';
+      state.bg = '#101318';
+      state.gap = 10;
+      state.radius = 8;
+      ensureSlotCount();
+      clampAllSlots();
+      if (snapshotState() !== before) pushHistory(before);
+      render();
+      renderSubBar();
+      showToast('Товар 4:5 · фото остались на месте');
+    }
+
     function findNextEmptySlot(preferredIndex) {
       if (preferredIndex >= 0 && preferredIndex < state.slots.length && !state.slots[preferredIndex].imgKey) {
         return preferredIndex;
@@ -691,6 +752,40 @@
       const maxDy = Math.max(0, (ih * baseScale * slot.zoom - h) / 2);
       slot.dx = Math.max(-maxDx, Math.min(maxDx, slot.dx));
       slot.dy = Math.max(-maxDy, Math.min(maxDy, slot.dy));
+    }
+
+    // Exact crop operations reuse existing image coordinates and the existing clamp.
+    function changeCrop(slot, action, value) {
+      if (action === 'zoom') {
+        const old = Math.max(1, Number(slot.zoom) || 1);
+        const next = Math.max(1, Math.min(MAX_ZOOM, Number(value) || 1));
+        slot.dx *= next / old;
+        slot.dy *= next / old;
+        slot.zoom = next;
+      } else if (action === 'left') slot.dx -= 12;
+      else if (action === 'right') slot.dx += 12;
+      else if (action === 'up') slot.dy -= 12;
+      else if (action === 'down') slot.dy += 12;
+      else if (action === 'rotate-left' || action === 'rotate-right') {
+        slot.rot = (slot.rot + (action === 'rotate-left' ? 3 : 1)) % 4;
+        slot.dx = 0;
+        slot.dy = 0;
+      } else if (action === 'center') {
+        slot.dx = 0; slot.dy = 0;
+      } else if (action === 'reset') {
+        slot.zoom = 1; slot.dx = 0; slot.dy = 0; slot.rot = 0;
+      }
+    }
+
+    function applyCropAction(action) {
+      const slot = state.slots[selectedSlotIndex];
+      if (!slot || !slot.imgKey) return;
+      const before = snapshotState();
+      changeCrop(slot, action);
+      clampAllSlots();
+      if (snapshotState() !== before) pushHistory(before);
+      render();
+      renderSubBar();
     }
 
     // Коррекция по пикселям: ctx.filter не работает в iOS Safari
@@ -1031,7 +1126,7 @@
           overlaySlots.querySelectorAll('.slot-hit').forEach((el, i) => {
             el.classList.toggle('selected', i === selectedSlotIndex);
           });
-          if (activeTab === 'adj') renderSubBar();
+          if (activeTab === 'adj' || activeTab === 'crop') renderSubBar();
         }, { passive: true });
 
         if (!slot.imgKey) {
@@ -1057,6 +1152,7 @@
               onClick();
               clampSlot(slot, rect);
               render();
+              if (activeTab === 'crop') renderSubBar();
             });
             hit.appendChild(b);
             return b;
@@ -1136,6 +1232,7 @@
             if (!pointers.size && before !== snapshotState()) {
               pushHistory(before);
               scheduleSave();
+              if (activeTab === 'crop') renderSubBar();
             }
           };
           hit.addEventListener('pointerup', end);
@@ -1204,7 +1301,35 @@
       });
     }
 
+    function updateQuickControls() {
+      subBar.parentElement.classList.toggle('simple-mode', !advancedMode);
+      document.getElementById('quickGrid').setAttribute('aria-pressed', String(activeTab === 'layout'));
+      document.getElementById('quickCrop').setAttribute('aria-pressed', String(activeTab === 'crop'));
+      const more = document.getElementById('moreToolsBtn');
+      more.setAttribute('aria-expanded', String(advancedMode));
+      more.textContent = advancedMode ? '⋯ Меньше' : '⋯ Ещё';
+    }
+
+    function openQuickTab(tab) {
+      activeTab = tab;
+      renderTabs();
+      renderSubBar();
+      render();
+    }
+
+    document.getElementById('quickPhoto').addEventListener('click', () => openPhotoPicker(findNextEmptySlot(selectedSlotIndex)));
+    document.getElementById('quickGrid').addEventListener('click', () => openQuickTab('layout'));
+    document.getElementById('quickCrop').addEventListener('click', () => openQuickTab('crop'));
+    document.getElementById('quickSave').addEventListener('click', () => document.getElementById('doneBtn').click());
+    document.getElementById('moreToolsBtn').addEventListener('click', () => {
+      advancedMode = !advancedMode;
+      try { localStorage.setItem('dark_studio_advanced', advancedMode ? '1' : '0'); } catch (_) {}
+      if (!advancedMode && !['layout', 'crop'].includes(activeTab)) activeTab = 'layout';
+      openQuickTab(activeTab);
+    });
+
     function renderTabs() {
+      updateQuickControls();
       tabsBar.innerHTML = '';
       TABS.forEach((tab) => {
         const btn = document.createElement('button');
@@ -1216,9 +1341,7 @@
             openPhotoPicker(findNextEmptySlot(selectedSlotIndex));
             return;
           }
-          activeTab = tab.id;
-          renderTabs();
-          renderSubBar();
+          openQuickTab(tab.id);
         });
         tabsBar.appendChild(btn);
       });
@@ -1226,7 +1349,37 @@
 
     function renderSubBar() {
       subBar.innerHTML = '';
-      if (activeTab === 'ratio') {
+      if (activeTab === 'crop') {
+        const slot = state.slots[selectedSlotIndex];
+        if (!slot || !slot.imgKey) {
+          subBar.innerHTML = '<span class="range-wrap">Выбери ячейку с фото</span>';
+          return;
+        }
+        const zoomWrap = document.createElement('label');
+        zoomWrap.className = 'range-wrap crop-zoom';
+        const slider = document.createElement('input');
+        slider.type = 'range'; slider.min = 1; slider.max = MAX_ZOOM; slider.step = 0.05; slider.value = Math.round(slot.zoom * 100) / 100;
+        slider.setAttribute('aria-label', 'Точный масштаб выбранного фото');
+        const value = document.createElement('output');
+        value.textContent = Number(slot.zoom).toFixed(2) + 'x';
+        zoomWrap.append('Зум', slider, value);
+        bindSlider(slider, v => {
+          changeCrop(slot, 'zoom', v);
+          clampAllSlots();
+          value.textContent = Number(slot.zoom).toFixed(2) + 'x';
+        });
+        subBar.appendChild(zoomWrap);
+        [['←','left','Сдвинуть фото влево'], ['→','right','Сдвинуть фото вправо'], ['↑','up','Сдвинуть фото вверх'], ['↓','down','Сдвинуть фото вниз'],
+         ['↶','rotate-left','Повернуть на 90° влево'], ['↷','rotate-right','Повернуть на 90° вправо'], ['Центр','center','Центрировать фото'], ['1x','reset','Сбросить кадр']].forEach(([label, action, title]) => {
+          const button = document.createElement('button');
+          button.className = 'chip crop-chip';
+          button.textContent = label;
+          button.title = title;
+          button.setAttribute('aria-label', title);
+          button.addEventListener('click', () => applyCropAction(action));
+          subBar.appendChild(button);
+        });
+      } else if (activeTab === 'ratio') {
         Object.keys(RATIOS).forEach((r) => {
           const chip = document.createElement('button');
           chip.className = 'chip' + (state.ratio === r ? ' active' : '');
@@ -1241,6 +1394,12 @@
           subBar.appendChild(chip);
         });
       } else if (activeTab === 'layout') {
+        const product = document.createElement('button');
+        product.className = 'chip product-preset';
+        product.textContent = '✦ Товар 4:5';
+        product.title = 'Пропорции 4:5, тёмный фон и сетка для товара; загруженные фото сохраняются';
+        product.addEventListener('click', applyProductPreset);
+        subBar.appendChild(product);
         const names = { '2x2': '2×2', '2cols': '2 колонки', '2rows': '2 строки', '1+2': '1 сверху + 2', '2+1': '2 сверху + 1', '1+3': '1+3', '1+4': '1+4', '1+5': '1+5', '2+4': '2+4', '3rows': '3 полосы', '3cols': '3 колонки', '4rows': '4 полосы', '4cols': '4 колонки', '2x3': '2×3', '3x2': '3×2', '3x3': '3×3', '3x4': '3×4', '4x3': '4×3', '1photo': '1 фото' };
         LAYOUTS.forEach((l) => {
           const chip = document.createElement('button');
@@ -1686,54 +1845,91 @@
       document.getElementById('layersModal').classList.add('open');
     });
 
-    async function buildExport(res) {
+    const EXPORT_MIME = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+
+    function setExportReady(ready, message) {
+      document.getElementById('downloadExportBtn').disabled = !ready;
+      document.getElementById('shareBtn').disabled = !ready;
+      document.getElementById('exportStatus').textContent = message;
+    }
+
+    function clearExport() {
+      exportGeneration++;
+      if (currentExportUrl) URL.revokeObjectURL(currentExportUrl);
+      currentExportUrl = null;
+      currentExportBlob = null;
+      document.getElementById('exportPreview').removeAttribute('src');
+    }
+
+    function exportFilename() {
+      const ext = currentExportBlob?.type === 'image/png' ? 'png' : currentExportBlob?.type === 'image/webp' ? 'webp' : 'jpg';
+      return 'dark-studio-' + exportRes + '.' + ext;
+    }
+
+    async function buildExport(res, fmt = exportFmt) {
+      clearExport();
+      const generation = exportGeneration;
       exportRes = res;
-      document.querySelectorAll('#exportModal .chip[data-res]').forEach((c) => {
-        c.classList.toggle('active', Number(c.dataset.res) === res);
-      });
-      const off = document.createElement('canvas');
-      drawScene(off, res);
-      off.toBlob((blob) => {
-        if (!blob) return;
-        if (currentExportUrl) URL.revokeObjectURL(currentExportUrl);
+      exportFmt = EXPORT_MIME[fmt] ? fmt : 'jpeg';
+      document.querySelectorAll('#exportModal .chip[data-res]').forEach(c => c.classList.toggle('active', Number(c.dataset.res) === res));
+      document.querySelectorAll('#exportModal .chip[data-fmt]').forEach(c => c.classList.toggle('active', c.dataset.fmt === exportFmt));
+      setExportReady(false, 'Готовим изображение…');
+      try {
+        const off = document.createElement('canvas');
+        drawScene(off, res);
+        const mime = EXPORT_MIME[exportFmt];
+        const blob = await new Promise(resolve => off.toBlob(resolve, mime, 0.94));
+        if (generation !== exportGeneration) return;
+        if (!blob || !blob.size || !Object.values(EXPORT_MIME).includes(blob.type)) throw new Error('Could not export');
         currentExportBlob = blob;
         currentExportUrl = URL.createObjectURL(blob);
         document.getElementById('exportPreview').src = currentExportUrl;
-      }, 'image/jpeg', 0.94);
+        const actual = blob.type.split('/')[1].toUpperCase().replace('JPEG', 'JPG');
+        const fallback = blob.type !== mime ? ' · формат заменён браузером' : '';
+        setExportReady(true, off.width + ' × ' + off.height + ' px · ' + actual + ' · ' + Math.round(blob.size / 1024) + ' КБ' + fallback);
+      } catch (_) {
+        if (generation === exportGeneration) setExportReady(false, 'Не удалось создать изображение. Попробуй другой размер или формат.');
+      }
     }
 
-    document.getElementById('doneBtn').addEventListener('click', async () => {
-      await buildExport(exportRes);
+    function downloadExport() {
+      if (!currentExportBlob || !currentExportUrl) return;
+      const a = document.createElement('a');
+      a.href = currentExportUrl;
+      a.download = exportFilename();
+      a.click();
+    }
+
+    document.getElementById('downloadExportBtn').addEventListener('click', downloadExport);
+    document.getElementById('doneBtn').addEventListener('click', () => {
       document.getElementById('exportModal').classList.add('open');
+      buildExport(exportRes, exportFmt);
     });
-
-    document.querySelectorAll('#exportModal .chip[data-res]').forEach((chip) => {
-      chip.addEventListener('click', () => buildExport(Number(chip.dataset.res)));
+    document.querySelectorAll('#exportModal .chip[data-res]').forEach(chip => {
+      chip.addEventListener('click', () => buildExport(Number(chip.dataset.res), exportFmt));
     });
-
+    document.querySelectorAll('#exportModal .chip[data-fmt]').forEach(chip => {
+      chip.addEventListener('click', () => buildExport(exportRes, chip.dataset.fmt));
+    });
     document.getElementById('shareBtn').addEventListener('click', async () => {
       if (!currentExportBlob) return;
-      const file = new File([currentExportBlob], `dark-studio-${exportRes}.jpg`, { type: 'image/jpeg' });
+      const file = new File([currentExportBlob], exportFilename(), { type: currentExportBlob.type });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         try {
           await navigator.share({ files: [file], title: 'Dark Studio' });
           return;
-        } catch (_) {}
+        } catch (error) { if (error?.name === 'AbortError') return; }
       }
-      const a = document.createElement('a');
-      a.href = currentExportUrl;
-      a.download = `dark-studio-${exportRes}.jpg`;
-      a.click();
+      downloadExport();
     });
 
     document.querySelectorAll('[data-close]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.dataset.close;
         document.getElementById(id).classList.remove('open');
-        if (id === 'exportModal' && currentExportUrl) {
-          URL.revokeObjectURL(currentExportUrl);
-          currentExportUrl = null;
-          currentExportBlob = null;
+        if (id === 'exportModal') {
+          clearExport();
+          setExportReady(false, '');
         }
       });
     });
